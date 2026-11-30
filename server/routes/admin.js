@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import crypto from 'node:crypto';
 import multer from 'multer';
 import {
   queryAll,
@@ -23,6 +24,49 @@ const upload = multer({
   limits: { fileSize: 25 * 1024 * 1024 }, // 25MB max
 });
 
+// Secret admin route path (customizable via ADMIN_PATH env var, never exposed in public APIs)
+function getNormalizedAdminPath() {
+  const raw = String(process.env.ADMIN_PATH || '/twcaa-admin').trim();
+  const withSlash = raw.startsWith('/') ? raw : `/${raw}`;
+  return withSlash.replace(/\/+$/, '') || '/twcaa-admin';
+}
+
+// Simple in-memory login rate limiter (max 8 failed attempts per 15 min per IP)
+const loginAttempts = new Map();
+const MAX_LOGIN_ATTEMPTS = 8;
+const LOCKOUT_MS = 15 * 60 * 1000;
+
+function getClientIp(req) {
+  const fwd = req.headers['x-forwarded-for'];
+  if (typeof fwd === 'string' && fwd.trim()) return fwd.split(',')[0].trim();
+  return req.ip || req.socket?.remoteAddress || 'unknown';
+}
+
+function checkRateLimit(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry) return { blocked: false };
+  if (now > entry.resetAt) {
+    loginAttempts.delete(ip);
+    return { blocked: false };
+  }
+  if (entry.count >= MAX_LOGIN_ATTEMPTS) {
+    const minsLeft = Math.ceil((entry.resetAt - now) / 60000);
+    return { blocked: true, minsLeft };
+  }
+  return { blocked: false };
+}
+
+function recordFailedLogin(ip) {
+  const now = Date.now();
+  const entry = loginAttempts.get(ip);
+  if (!entry || now > entry.resetAt) {
+    loginAttempts.set(ip, { count: 1, resetAt: now + LOCKOUT_MS });
+  } else {
+    entry.count += 1;
+  }
+}
+
 function normalizeStemKey(text) {
   return String(text || '')
     .replace(/\s+/g, '')
@@ -43,15 +87,38 @@ async function buildExplanationLookup() {
 }
 
 /**
+ * POST /api/admin/check-path
+ * Verifies whether a URL path matches the hidden admin route without revealing the secret path.
+ */
+router.post('/check-path', (req, res) => {
+  const candidate = String(req.body?.path || '').trim().replace(/\/+$/, '');
+  const expected = getNormalizedAdminPath();
+  const a = Buffer.from(candidate);
+  const b = Buffer.from(expected);
+  const valid = a.length === b.length && crypto.timingSafeEqual(a, b);
+  res.json({ valid });
+});
+
+/**
  * POST /api/admin/login
  */
 router.post('/login', async (req, res) => {
   try {
+    const ip = getClientIp(req);
+    const limit = checkRateLimit(ip);
+    if (limit.blocked) {
+      return res.status(429).json({
+        error: `登入嘗試失敗次數過多，請於 ${limit.minsLeft} 分鐘後再試。`,
+      });
+    }
+
     const { username = '', password = '' } = req.body || {};
     const admin = await queryOne('SELECT * FROM admins WHERE username = ?', [String(username).trim()]);
     if (!admin || !verifyPassword(String(password), admin.password_hash)) {
+      recordFailedLogin(ip);
       return res.status(401).json({ error: '帳號或密碼錯誤。' });
     }
+    loginAttempts.delete(ip);
     const token = await createAdminToken({ id: admin.id, username: admin.username });
     res.json({
       token,

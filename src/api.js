@@ -42,6 +42,11 @@ export const api = {
   },
 
   // Admin auth
+  checkAdminPath: (path) =>
+    request('/api/admin/check-path', {
+      method: 'POST',
+      body: JSON.stringify({ path }),
+    }),
   adminLogin: (username, password) =>
     request('/api/admin/login', {
       method: 'POST',

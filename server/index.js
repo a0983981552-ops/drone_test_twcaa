@@ -54,6 +54,8 @@ async function start() {
   await seedInitialData();
 
   app.listen(PORT, HOST, () => {
+    const adminPath = String(process.env.ADMIN_PATH || '/twcaa-admin').trim();
+    const cleanAdminPath = adminPath.startsWith('/') ? adminPath : `/${adminPath}`;
     console.log('');
     console.log('==============================================================');
     console.log('  遙控無人機操作證學科測驗平台 已啟動！');
@@ -63,7 +65,7 @@ async function start() {
     if (lanIps.length > 0) {
       console.log(`  區網網址：  http://${lanIps[0]}:${PORT}`);
     }
-    console.log('  管理員初始帳號：superuser / 密碼：123456');
+    console.log(`  管理員專屬隱藏路徑：http://localhost:${PORT}${cleanAdminPath}`);
     console.log('==============================================================');
     console.log('');
   });

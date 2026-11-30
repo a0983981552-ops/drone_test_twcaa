@@ -11,7 +11,12 @@ import { api, getAdminToken, setAdminToken } from './api.js';
 
 export default function App() {
   const [config, setConfig] = useState(null);
-  const [page, setPage] = useState('home'); // 'home' | 'exam' | 'result' | 'bank' | 'admin'
+  const [page, setPage] = useState(() => {
+    const p = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (p === '/bank') return 'bank';
+    if (p === '/') return 'home';
+    return 'checking-route';
+  });
   const [bankSubject, setBankSubject] = useState('normal');
 
   // Exam state
@@ -34,15 +39,42 @@ export default function App() {
     }
   }, []);
 
+  const syncRouteFromUrl = useCallback(async () => {
+    const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+    if (pathname === '/') {
+      setPage('home');
+      return;
+    }
+    if (pathname === '/bank') {
+      setPage('bank');
+      return;
+    }
+    try {
+      const res = await api.checkAdminPath(pathname);
+      if (res?.valid) {
+        setPage('admin');
+        return;
+      }
+    } catch {
+      // ignore and fall back to public homepage
+    }
+    window.history.replaceState({}, '', '/');
+    setPage('home');
+  }, []);
+
   useEffect(() => {
     loadConfig();
+    syncRouteFromUrl();
     if (getAdminToken()) {
       api
         .adminMe()
         .then((res) => setAdminUser(res.admin))
         .catch(() => setAdminToken(''));
     }
-  }, [loadConfig]);
+    const onPopState = () => syncRouteFromUrl();
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, [loadConfig, syncRouteFromUrl]);
 
   const handleStartExam = async (payload) => {
     setExamLoading(true);
@@ -80,12 +112,18 @@ export default function App() {
     if (target !== 'exam') {
       setExamSession(null);
     }
+    if (target === 'home') {
+      window.history.pushState({}, '', '/');
+    } else if (target === 'bank') {
+      window.history.pushState({}, '', '/bank');
+    }
     setPage(target);
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };
 
   const handleOpenBank = (subjKey) => {
     setBankSubject(subjKey || 'normal');
+    window.history.pushState({}, '', '/bank');
     setPage('bank');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   };

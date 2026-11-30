@@ -1,5 +1,5 @@
 import React from 'react';
-import { Plane, BookOpen, ShieldCheck, ClipboardList } from 'lucide-react';
+import { Plane, BookOpen, ClipboardList } from 'lucide-react';
 
 export default function Navbar({ siteTitle, currentPage, onNavigate, isExamActive }) {
   const handleNav = (page) => {
@@ -13,7 +13,6 @@ export default function Navbar({ siteTitle, currentPage, onNavigate, isExamActiv
   const navItems = [
     { id: 'home', label: '模擬測驗', icon: ClipboardList },
     { id: 'bank', label: '題庫閱覽', icon: BookOpen },
-    { id: 'admin', label: '管理員後台', icon: ShieldCheck },
   ];
 
   return (
@@ -42,8 +41,7 @@ export default function Navbar({ siteTitle, currentPage, onNavigate, isExamActiv
             const Icon = item.icon;
             const active =
               currentPage === item.id ||
-              (item.id === 'home' && (currentPage === 'exam' || currentPage === 'result')) ||
-              (item.id === 'admin' && currentPage === 'admin-login');
+              (item.id === 'home' && (currentPage === 'exam' || currentPage === 'result'));
             return (
               <button
                 key={item.id}

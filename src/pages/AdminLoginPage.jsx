@@ -3,7 +3,7 @@ import { ShieldCheck, Lock, User, AlertCircle, LogIn } from 'lucide-react';
 import { api, setAdminToken } from '../api.js';
 
 export default function AdminLoginPage({ onLoginSuccess }) {
-  const [username, setUsername] = useState('superuser');
+  const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
@@ -86,10 +86,7 @@ export default function AdminLoginPage({ onLoginSuccess }) {
           </button>
 
           <p className="text-center text-[11px] text-slate-400">
-            預設初始帳號：<span className="font-mono-num font-semibold text-slate-600">superuser</span>
-            　初始密碼：<span className="font-mono-num font-semibold text-slate-600">123456</span>
-            <br />
-            登入後可於「帳號安全」分頁修改密碼
+            此頁面僅供授權管理員使用，請輸入帳號與密碼驗證身分
           </p>
         </form>
       </div>
