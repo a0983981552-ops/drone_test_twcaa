@@ -1,5 +1,5 @@
 import { Router } from 'express';
-import { queryAll, insertReturningId } from '../db.js';
+import { queryAll, execute, insertReturningId } from '../db.js';
 import { getAppSettings } from '../seed.js';
 import { CHAPTER_NAMES } from '../parser.js';
 
@@ -352,6 +352,99 @@ router.get('/bank', async (req, res) => {
   } catch (err) {
     console.error('[GET /api/public/bank]', err);
     res.status(500).json({ error: '無法載入題庫內容。' });
+  }
+});
+
+/**
+ * POST /api/public/course-lead
+ * Saves course registration / inquiry to DB and silently notifies admin via Google Apps Script webhook (MAIL_WEBHOOK_URL).
+ */
+router.post('/course-lead', async (req, res) => {
+  try {
+    const {
+      name = '',
+      phone = '',
+      email = '',
+      lineId = '',
+      consentAgreed = false,
+      source = 'home',
+      examSubject = '',
+      examScore = null,
+      examPassed = null,
+    } = req.body || {};
+
+    const cleanName = String(name || '').trim();
+    const cleanPhone = String(phone || '').trim();
+    const cleanEmail = String(email || '').trim();
+    const cleanLine = String(lineId || '').trim();
+    const cleanSource = source === 'result' ? 'result' : 'home';
+    const cleanSubject = String(examSubject || '').trim();
+    const cleanScore = examScore === null || examScore === undefined || examScore === '' ? null : Number(examScore);
+    const cleanPassed = examPassed === null || examPassed === undefined ? null : examPassed ? 1 : 0;
+
+    if (!cleanName) {
+      return res.status(400).json({ error: '請填寫您的姓名。' });
+    }
+    if (!cleanPhone) {
+      return res.status(400).json({ error: '請填寫您的聯絡號碼。' });
+    }
+    if (!consentAgreed) {
+      return res.status(400).json({ error: '請先勾選同意個人資料使用條款後再送出。' });
+    }
+
+    const leadId = await insertReturningId(
+      `INSERT INTO course_leads
+        (name, phone, email, line_id, consent_agreed, source, exam_subject, exam_score, exam_passed, email_sent, status)
+       VALUES (?, ?, ?, ?, 1, ?, ?, ?, ?, 0, 'pending')`,
+      [cleanName, cleanPhone, cleanEmail, cleanLine, cleanSource, cleanSubject, cleanScore, cleanPassed]
+    );
+
+    // Silently forward to Google Apps Script Webhook (if configured via MAIL_WEBHOOK_URL)
+    const webhookUrl = String(process.env.MAIL_WEBHOOK_URL || '').trim();
+    if (webhookUrl) {
+      const payload = {
+        secret: String(process.env.MAIL_WEBHOOK_SECRET || ''),
+        leadId,
+        name: cleanName,
+        phone: cleanPhone,
+        email: cleanEmail || '未填寫',
+        lineId: cleanLine || '未填寫',
+        source: cleanSource === 'result' ? '測驗結果頁' : '入口首頁',
+        examSubject: cleanSubject || '無（直接從首頁點擊）',
+        examScore: cleanScore !== null ? `${cleanScore} 分` : '無',
+        examPassed: cleanPassed === null ? '無' : cleanPassed === 1 ? '及格' : '未達及格',
+        submittedAt: new Date().toLocaleString('zh-TW', { timeZone: 'Asia/Taipei' }),
+      };
+
+      try {
+        const controller = new AbortController();
+        const timer = setTimeout(() => controller.abort(), 10000);
+        const resp = await fetch(webhookUrl, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+          redirect: 'follow',
+          signal: controller.signal,
+        });
+        clearTimeout(timer);
+        if (resp.ok) {
+          await execute('UPDATE course_leads SET email_sent = 1 WHERE id = ?', [leadId]);
+        } else {
+          console.error('[course-lead webhook non-2xx]', resp.status);
+        }
+      } catch (mailErr) {
+        console.error('[course-lead webhook error]', mailErr.message);
+      }
+    }
+
+    res.json({
+      ok: true,
+      id: leadId,
+      message: '已收到您的課程報名／諮詢資料，專業顧問將儘速與您聯繫！',
+    });
+  } catch (err) {
+    console.error('[POST /api/public/course-lead]', err);
+    res.status(500).json({ error: '送出資料時發生錯誤，請稍後再試。' });
   }
 });
 

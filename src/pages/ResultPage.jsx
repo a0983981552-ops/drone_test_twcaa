@@ -11,6 +11,7 @@ import {
   Award,
   BarChart3,
 } from 'lucide-react';
+import CoursePromoSection from '../components/CoursePromoSection.jsx';
 
 function formatDuration(sec) {
   const m = Math.floor(sec / 60);
@@ -18,7 +19,7 @@ function formatDuration(sec) {
   return `${m} 分 ${s} 秒`;
 }
 
-export default function ResultPage({ result, onRetry, onHome, onOpenBank }) {
+export default function ResultPage({ result, onRetry, onHome, onOpenBank, onOpenCourseModal }) {
   const wrongItems = (result?.details || []).filter((d) => !d.isCorrect);
   const [filter, setFilter] = useState(wrongItems.length > 0 ? 'wrong' : 'all');
 
@@ -165,6 +166,13 @@ export default function ResultPage({ result, onRetry, onHome, onOpenBank }) {
           })}
         </div>
       </section>
+
+      {/* Dynamic Course Promo Section (Above Question Review & Explanations) */}
+      <CoursePromoSection
+        variant="result"
+        result={result}
+        onOpenModal={onOpenCourseModal}
+      />
 
       {/* Review Filter Tabs */}
       <section className="mt-8">

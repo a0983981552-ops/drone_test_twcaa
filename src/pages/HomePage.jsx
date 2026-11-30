@@ -10,6 +10,7 @@ import {
   Shield,
   Calendar,
 } from 'lucide-react';
+import CoursePromoSection from '../components/CoursePromoSection.jsx';
 
 const SHORT_CHAPTERS = {
   1: '民航法規',
@@ -39,7 +40,7 @@ const SUBJECT_ACCENTS = {
   },
 };
 
-export default function HomePage({ config, onSelectExam, onOpenBank }) {
+export default function HomePage({ config, onSelectExam, onOpenBank, onOpenCourseModal }) {
   const subjects = config?.subjects || [];
 
   return (
@@ -225,6 +226,9 @@ export default function HomePage({ config, onSelectExam, onOpenBank }) {
           })}
         </div>
       </section>
+
+      {/* Course Promotion Poster Section (Below the 3 Exam Subject Cards) */}
+      <CoursePromoSection variant="home" onOpenModal={onOpenCourseModal} />
     </div>
   );
 }

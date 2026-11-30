@@ -73,6 +73,22 @@ export async function initDb() {
         submitted_at TIMESTAMPTZ DEFAULT NOW()
       );
       CREATE INDEX IF NOT EXISTS idx_exam_records_submitted ON exam_records(submitted_at DESC);
+      CREATE TABLE IF NOT EXISTS course_leads (
+        id SERIAL PRIMARY KEY,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        line_id TEXT NOT NULL DEFAULT '',
+        consent_agreed INTEGER NOT NULL DEFAULT 1,
+        source TEXT NOT NULL DEFAULT 'home',
+        exam_subject TEXT NOT NULL DEFAULT '',
+        exam_score DOUBLE PRECISION,
+        exam_passed INTEGER,
+        email_sent INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TIMESTAMPTZ DEFAULT NOW()
+      );
+      CREATE INDEX IF NOT EXISTS idx_course_leads_created ON course_leads(created_at DESC);
     `);
   } else {
     const { DatabaseSync } = await import('node:sqlite');
@@ -129,6 +145,22 @@ export async function initDb() {
         submitted_at TEXT DEFAULT (datetime('now', 'localtime'))
       );
       CREATE INDEX IF NOT EXISTS idx_exam_records_submitted ON exam_records(submitted_at DESC);
+      CREATE TABLE IF NOT EXISTS course_leads (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        name TEXT NOT NULL,
+        phone TEXT NOT NULL,
+        email TEXT NOT NULL DEFAULT '',
+        line_id TEXT NOT NULL DEFAULT '',
+        consent_agreed INTEGER NOT NULL DEFAULT 1,
+        source TEXT NOT NULL DEFAULT 'home',
+        exam_subject TEXT NOT NULL DEFAULT '',
+        exam_score REAL,
+        exam_passed INTEGER,
+        email_sent INTEGER NOT NULL DEFAULT 0,
+        status TEXT NOT NULL DEFAULT 'pending',
+        created_at TEXT DEFAULT (datetime('now', 'localtime'))
+      );
+      CREATE INDEX IF NOT EXISTS idx_course_leads_created ON course_leads(created_at DESC);
     `);
   }
 }

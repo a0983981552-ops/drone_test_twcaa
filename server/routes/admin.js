@@ -700,4 +700,147 @@ router.delete('/records/:id', async (req, res) => {
   }
 });
 
+/**
+ * GET /api/admin/leads
+ */
+router.get('/leads', async (req, res) => {
+  try {
+    const status = String(req.query.status || '').trim();
+    const search = String(req.query.search || '').trim();
+
+    const where = ['1=1'];
+    const params = [];
+    if (['pending', 'contacted', 'enrolled'].includes(status)) {
+      where.push('status = ?');
+      params.push(status);
+    }
+    if (search) {
+      const like = `%${search}%`;
+      where.push('(name LIKE ? OR phone LIKE ? OR email LIKE ? OR line_id LIKE ?)');
+      params.push(like, like, like, like);
+    }
+
+    const items = await queryAll(
+      `SELECT id, name, phone, email, line_id, consent_agreed, source, exam_subject, exam_score, exam_passed, email_sent, status, created_at
+       FROM course_leads WHERE ${where.join(' AND ')}
+       ORDER BY id DESC LIMIT 200`,
+      params
+    );
+
+    const allStats = await queryAll('SELECT status, COUNT(*) AS cnt FROM course_leads GROUP BY status');
+    const summary = { total: 0, pending: 0, contacted: 0, enrolled: 0 };
+    for (const s of allStats) {
+      const c = Number(s.cnt || 0);
+      summary.total += c;
+      if (summary[s.status] !== undefined) summary[s.status] = c;
+    }
+
+    res.json({
+      webhookConfigured: Boolean(String(process.env.MAIL_WEBHOOK_URL || '').trim()),
+      summary,
+      items: items.map((r) => ({
+        ...r,
+        email_sent: Boolean(r.email_sent),
+        consent_agreed: Boolean(r.consent_agreed),
+      })),
+    });
+  } catch (err) {
+    console.error('[GET /api/admin/leads]', err);
+    res.status(500).json({ error: '無法載入課程報名名單。' });
+  }
+});
+
+/**
+ * PUT /api/admin/leads/:id
+ */
+router.put('/leads/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const status = String(req.body?.status || '').trim();
+    if (!['pending', 'contacted', 'enrolled'].includes(status)) {
+      return res.status(400).json({ error: '無效的狀態。' });
+    }
+    await execute('UPDATE course_leads SET status = ? WHERE id = ?', [status, id]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[PUT /api/admin/leads/:id]', err);
+    res.status(500).json({ error: '更新聯絡狀態失敗。' });
+  }
+});
+
+/**
+ * DELETE /api/admin/leads/:id
+ */
+router.delete('/leads/:id', async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    await execute('DELETE FROM course_leads WHERE id = ?', [id]);
+    res.json({ ok: true });
+  } catch (err) {
+    console.error('[DELETE /api/admin/leads/:id]', err);
+    res.status(500).json({ error: '刪除報名紀錄失敗。' });
+  }
+});
+
+/**
+ * GET /api/admin/leads/export/csv
+ */
+router.get('/leads/export/csv', async (req, res) => {
+  try {
+    const rows = await queryAll(
+      `SELECT id, name, phone, email, line_id, source, exam_subject, exam_score, exam_passed, status, email_sent, created_at
+       FROM course_leads ORDER BY id DESC`
+    );
+    const statusMap = { pending: '待聯繫', contacted: '已聯繫', enrolled: '已報名' };
+    const escapeCsv = (val) => {
+      const s = String(val ?? '');
+      if (/[",\n\r]/.test(s)) return `"${s.replace(/"/g, '""')}"`;
+      return s;
+    };
+    const header = [
+      '編號',
+      '姓名',
+      '聯絡號碼',
+      'Email',
+      'Line ID',
+      '來源頁面',
+      '最近測驗科目',
+      '最近測驗分數',
+      '測驗結果',
+      '跟進狀態',
+      'Email通知',
+      '填寫時間',
+    ];
+    const lines = [header.join(',')];
+    for (const r of rows) {
+      lines.push(
+        [
+          r.id,
+          r.name,
+          r.phone,
+          r.email || '',
+          r.line_id || '',
+          r.source === 'result' ? '測驗結果頁' : '入口首頁',
+          r.exam_subject || '',
+          r.exam_score !== null && r.exam_score !== undefined ? r.exam_score : '',
+          r.exam_passed === null || r.exam_passed === undefined ? '' : r.exam_passed ? '及格' : '未及格',
+          statusMap[r.status] || r.status,
+          r.email_sent ? '已寄送' : '未設定/未寄送',
+          r.created_at,
+        ]
+          .map(escapeCsv)
+          .join(',')
+      );
+    }
+    const csvContent = '\uFEFF' + lines.join('\r\n');
+    const filename = `uav_course_leads_${new Date().toISOString().slice(0, 10)}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csvContent);
+  } catch (err) {
+    console.error('[GET /api/admin/leads/export/csv]', err);
+    res.status(500).json({ error: '匯出報名名單失敗。' });
+  }
+});
+
 export default router;

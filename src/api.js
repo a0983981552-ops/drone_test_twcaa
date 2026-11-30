@@ -40,6 +40,8 @@ export const api = {
     const qs = new URLSearchParams(params).toString();
     return request(`/api/public/bank?${qs}`);
   },
+  submitCourseLead: (payload) =>
+    request('/api/public/course-lead', { method: 'POST', body: JSON.stringify(payload) }),
 
   // Admin auth
   checkAdminPath: (path) =>
@@ -97,5 +99,18 @@ export const api = {
     const token = getAdminToken();
     const qs = new URLSearchParams({ ...params, token }).toString();
     return `/api/admin/records/export/csv?${qs}`;
+  },
+
+  // Admin course leads
+  getAdminLeads: (params) => {
+    const qs = new URLSearchParams(params).toString();
+    return request(`/api/admin/leads?${qs}`);
+  },
+  updateAdminLeadStatus: (id, status) =>
+    request(`/api/admin/leads/${id}`, { method: 'PUT', body: JSON.stringify({ status }) }),
+  deleteAdminLead: (id) => request(`/api/admin/leads/${id}`, { method: 'DELETE' }),
+  getExportLeadsCsvUrl: () => {
+    const token = getAdminToken();
+    return `/api/admin/leads/export/csv?token=${encodeURIComponent(token)}`;
   },
 };

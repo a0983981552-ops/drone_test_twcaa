@@ -20,6 +20,8 @@ import {
   Users,
   Award,
   BarChart2,
+  GraduationCap,
+  Mail,
 } from 'lucide-react';
 import { api, setAdminToken } from '../api.js';
 
@@ -299,8 +301,56 @@ export default function AdminDashboard({ admin, onLogout, onConfigChanged }) {
     }
   };
 
+  // ================= TAB: COURSE LEADS =================
+  const [leadsData, setLeadsData] = useState({
+    items: [],
+    summary: { total: 0, pending: 0, contacted: 0, enrolled: 0 },
+    webhookConfigured: false,
+  });
+  const [leadFilters, setLeadFilters] = useState({ status: '', search: '' });
+  const [leadsLoading, setLeadsLoading] = useState(false);
+
+  const loadLeads = useCallback(async () => {
+    setLeadsLoading(true);
+    try {
+      const res = await api.getAdminLeads(leadFilters);
+      setLeadsData(res);
+    } catch (err) {
+      if (err.status === 401) handleLogout();
+      else notify('error', err.message);
+    } finally {
+      setLeadsLoading(false);
+    }
+  }, [leadFilters]);
+
+  useEffect(() => {
+    if (tab === 'leads') loadLeads();
+  }, [tab, loadLeads]);
+
+  const handleUpdateLeadStatus = async (id, status) => {
+    try {
+      await api.updateAdminLeadStatus(id, status);
+      notify('success', '已更新跟進狀態。');
+      loadLeads();
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
+  const handleDeleteLead = async (id) => {
+    if (!window.confirm('確定要刪除此筆課程報名資料？')) return;
+    try {
+      await api.deleteAdminLead(id);
+      notify('success', '已刪除報名紀錄。');
+      loadLeads();
+    } catch (err) {
+      notify('error', err.message);
+    }
+  };
+
   const tabs = [
     { id: 'records', label: '考生成績紀錄', icon: FileSpreadsheet },
+    { id: 'leads', label: '課程報名名單', icon: GraduationCap },
     { id: 'import', label: '匯入更新考題', icon: Upload },
     { id: 'questions', label: '題庫與解析管理', icon: Database },
     { id: 'settings', label: '系統與測驗設定', icon: Settings },
@@ -532,6 +582,193 @@ export default function AdminDashboard({ admin, onLogout, onConfigChanged }) {
                           <button
                             type="button"
                             onClick={() => deleteRecord(r.id)}
+                            className="inline-flex items-center rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
+                          >
+                            <Trash2 className="h-3.5 w-3.5" />
+                          </button>
+                        </td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* ==================== TAB 2: COURSE LEADS ==================== */}
+      {tab === 'leads' && (
+        <div className="mt-6 space-y-5">
+          {/* Webhook Status Banner */}
+          <div
+            className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border p-4 text-xs ${
+              leadsData.webhookConfigured
+                ? 'border-emerald-200 bg-emerald-50 text-emerald-900'
+                : 'border-amber-200 bg-amber-50 text-amber-900'
+            }`}
+          >
+            <div className="flex items-center gap-2 font-semibold">
+              <Mail className="h-4 w-4 shrink-0" />
+              <span>
+                {leadsData.webhookConfigured
+                  ? 'Email 即時通知（Google Apps Script Webhook）已啟用，有新報名時會同步寄信至您設定的信箱。'
+                  : '尚未偵測到 MAIL_WEBHOOK_URL 環境變數：所有報名資料仍會安全儲存在下方名單中；若需同步即時寄送 Email 通知，請於 Render Environment 設定 MAIL_WEBHOOK_URL。'}
+              </span>
+            </div>
+          </div>
+
+          {/* KPIs */}
+          <div className="grid gap-4 sm:grid-cols-4">
+            <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-semibold text-slate-500">總報名／諮詢人數</div>
+              <div className="font-mono-num mt-1.5 text-2xl font-extrabold text-slate-900">
+                {leadsData.summary?.total ?? 0}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-amber-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-semibold text-amber-700">待聯繫</div>
+              <div className="font-mono-num mt-1.5 text-2xl font-extrabold text-amber-700">
+                {leadsData.summary?.pending ?? 0}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-sky-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-semibold text-sky-700">已聯繫</div>
+              <div className="font-mono-num mt-1.5 text-2xl font-extrabold text-sky-700">
+                {leadsData.summary?.contacted ?? 0}
+              </div>
+            </div>
+            <div className="rounded-2xl border border-emerald-200 bg-white p-4 shadow-xs">
+              <div className="text-xs font-semibold text-emerald-700">已報名</div>
+              <div className="font-mono-num mt-1.5 text-2xl font-extrabold text-emerald-700">
+                {leadsData.summary?.enrolled ?? 0}
+              </div>
+            </div>
+          </div>
+
+          {/* Filter & Export */}
+          <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-xs">
+            <div className="flex flex-wrap items-center gap-2.5">
+              <select
+                value={leadFilters.status}
+                onChange={(e) => setLeadFilters((f) => ({ ...f, status: e.target.value }))}
+                className="rounded-xl border border-slate-300 px-3 py-2 text-sm"
+              >
+                <option value="">全部狀態</option>
+                <option value="pending">待聯繫</option>
+                <option value="contacted">已聯繫</option>
+                <option value="enrolled">已報名</option>
+              </select>
+
+              <div className="relative">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={leadFilters.search}
+                  onChange={(e) => setLeadFilters((f) => ({ ...f, search: e.target.value }))}
+                  placeholder="搜尋姓名、電話、Email 或 Line"
+                  className="rounded-xl border border-slate-300 py-2 pl-9 pr-3 text-sm"
+                />
+              </div>
+            </div>
+
+            <a
+              href={api.getExportLeadsCsvUrl()}
+              className="flex items-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white shadow-xs transition hover:bg-emerald-700"
+            >
+              <Download className="h-4 w-4" />
+              匯出名單 CSV (Excel)
+            </a>
+          </div>
+
+          {/* Leads Table */}
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-xs">
+            <div className="overflow-x-auto">
+              <table className="w-full text-left text-sm">
+                <thead className="border-b border-slate-200 bg-slate-50 text-xs font-bold text-slate-600">
+                  <tr>
+                    <th className="px-4 py-3">時間</th>
+                    <th className="px-4 py-3">姓名</th>
+                    <th className="px-4 py-3">聯絡號碼</th>
+                    <th className="px-4 py-3">Email / Line</th>
+                    <th className="px-4 py-3">來源與測驗成績</th>
+                    <th className="px-4 py-3">通知</th>
+                    <th className="px-4 py-3">跟進狀態</th>
+                    <th className="px-4 py-3 text-right">操作</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-100">
+                  {leadsLoading ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                        載入名單中...
+                      </td>
+                    </tr>
+                  ) : leadsData.items.length === 0 ? (
+                    <tr>
+                      <td colSpan={8} className="px-4 py-10 text-center text-slate-400">
+                        尚無課程報名或諮詢資料。
+                      </td>
+                    </tr>
+                  ) : (
+                    leadsData.items.map((item) => (
+                      <tr key={item.id} className="hover:bg-slate-50/70">
+                        <td className="font-mono-num whitespace-nowrap px-4 py-3 text-xs text-slate-500">
+                          {String(item.created_at || '').slice(0, 19).replace('T', ' ')}
+                        </td>
+                        <td className="px-4 py-3 font-bold text-slate-900">{item.name}</td>
+                        <td className="font-mono-num whitespace-nowrap px-4 py-3 font-semibold text-sky-700">
+                          {item.phone}
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          <div>Email：{item.email || '-'}</div>
+                          <div>Line：{item.line_id || '-'}</div>
+                        </td>
+                        <td className="px-4 py-3 text-xs text-slate-600">
+                          <span className="rounded bg-slate-100 px-2 py-0.5 font-semibold text-slate-700">
+                            {item.source === 'result' ? '測驗結果頁' : '入口首頁'}
+                          </span>
+                          {item.exam_subject && (
+                            <div className="mt-1">
+                              {item.exam_subject}
+                              {item.exam_score !== null && item.exam_score !== undefined
+                                ? `・${item.exam_score} 分`
+                                : ''}
+                            </div>
+                          )}
+                        </td>
+                        <td className="px-4 py-3">
+                          <span
+                            className={`rounded-full px-2 py-0.5 text-[11px] font-bold ${
+                              item.email_sent
+                                ? 'bg-emerald-50 text-emerald-700'
+                                : 'bg-slate-100 text-slate-500'
+                            }`}
+                          >
+                            {item.email_sent ? '已寄信' : '僅存後台'}
+                          </span>
+                        </td>
+                        <td className="px-4 py-3">
+                          <select
+                            value={item.status}
+                            onChange={(e) => handleUpdateLeadStatus(item.id, e.target.value)}
+                            className={`rounded-lg border px-2 py-1 text-xs font-bold ${
+                              item.status === 'enrolled'
+                                ? 'border-emerald-300 bg-emerald-50 text-emerald-800'
+                                : item.status === 'contacted'
+                                  ? 'border-sky-300 bg-sky-50 text-sky-800'
+                                  : 'border-amber-300 bg-amber-50 text-amber-800'
+                            }`}
+                          >
+                            <option value="pending">待聯繫</option>
+                            <option value="contacted">已聯繫</option>
+                            <option value="enrolled">已報名</option>
+                          </select>
+                        </td>
+                        <td className="px-4 py-3 text-right">
+                          <button
+                            type="button"
+                            onClick={() => handleDeleteLead(item.id)}
                             className="inline-flex items-center rounded-lg border border-rose-200 p-1.5 text-rose-600 hover:bg-rose-50"
                           >
                             <Trash2 className="h-3.5 w-3.5" />
